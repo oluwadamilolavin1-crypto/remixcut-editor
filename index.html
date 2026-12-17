@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+   <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0d0e11" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>RemixCut — Personal Mobile Video Editor</title>
   <style>
@@ -687,6 +689,16 @@
     syncGradeControls();
     renderTimeline();
     updatePreview();
+  </script>  
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch((err) => {
+          console.log('Service worker registration failed:', err);
+        });
+      });
+    }
   </script>
+
 </body>
 </html>
