@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RemixCut — Personal Mobile Video Editor</title>
+  <style>
+    :root {
+      --bg: #0d0e11;
+      --surface: #17191f;
+      --surface-2: #22252e;
+      --accent: #00e5c3;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --border: #2c303a;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .topbar {
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 6px; }
+    .brand span { color: var(--accent); }
+    .save-dot { font-size: 10px; color: var(--accent); opacity: 0.9; font-weight: 400; }
+    .top-actions { display: flex; gap: 6px; align-items: center; }
+    .pill-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 5px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .export-btn {
+      background: var(--accent);
+      color: #071310;
+      border: none;
+      font-weight: 700;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .preview-area {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px;
+      position: relative;
+      min-height: 0;
+    }
+    .canvas-frame {
+      background: #000;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-height: 100%;
+      max-width: 100%;
+      aspect-ratio: 9 / 16;
+      height: 100%;
+    }
+    .canvas-frame.ratio-16-9 { aspect-ratio: 16 / 9; height: auto; width: 100%; }
+    .canvas-frame.ratio-1-1 { aspect-ratio: 1 / 1; height: 100%; }
+    .media-layer { width: 100%; height: 100%; object-fit: cover; display: none; transition: filter 0.1s ease; }
+    .color-tint-layer { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: color; opacity: 0; }
+    .canvas-placeholder { text-align: center; color: var(--muted); font-size: 12px; padding: 16px; line-height: 1.5; }
+    .text-overlay {
+      position: absolute; bottom: 16%; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.58); color: #fff; font-weight: 700; font-size: 15px;
+      padding: 5px 10px; border-radius: 6px; text-align: center; max-width: 85%; pointer-events: none;
+    }
+    .playback-bar {
+      height: 36px; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 12px; background: var(--bg); border-top: 1px solid var(--border);
+      flex-shrink: 0; font-size: 11px; color: var(--muted);
+    }
+    .play-btn {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 4px 12px; font-size: 12px; cursor: pointer;
+    }
+    .timeline-container {
+      height: 170px; background: var(--surface); border-top: 1px solid var(--border);
+      overflow-x: auto; overflow-y: hidden; flex-shrink: 0; padding: 10px 12px;
+    }
+    .timeline-inner { position: relative; min-width: 100%; width: max-content; display: flex; flex-direction: column; gap: 8px; padding-right: 40px; }
+    .track-row { display: flex; align-items: center; gap: 4px; height: 40px; }
+    .track-label { font-size: 10px; text-transform: uppercase; color: var(--muted); width: 44px; flex-shrink: 0; }
+    .clip-block {
+      height: 36px; border-radius: 6px; padding: 4px 8px; font-size: 11px;
+      display: flex; flex-direction: column; justify-content: center; cursor: pointer;
+      border: 2px solid transparent; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+      flex-shrink: 0; user-select: none;
+    }
+    .clip-block.video { background: #1e3a4c; border-color: #2f5b77; }
+    .clip-block.text { background: #3b2d5a; border-color: #5b458c; }
+    .clip-block.audio { background: #1c3f36; border-color: #2a6354; }
+    .clip-block.selected { border-color: var(--accent); }
+    .clip-meta { font-size: 9px; color: rgba(255,255,255,0.72); }
+    .toolbar {
+      height: 62px; background: #101216; border-top: 1px solid var(--border);
+      display: flex; align-items: center; overflow-x: auto; padding: 0 6px; gap: 4px; flex-shrink: 0;
+    }
+    .tool-btn {
+      min-width: 58px; height: 46px; background: transparent; border: none; color: var(--text);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; font-size: 10px; border-radius: 8px; cursor: pointer; flex-shrink: 0;
+    }
+    .tool-btn:active { background: var(--surface-2); }
+    .tool-btn.highlight { color: var(--accent); }
+    .tool-btn.voice { color: #b79eff; }
+    .tool-icon { font-size: 15px; line-height: 1; }
+    .drawer {
+      position: fixed; inset: auto 0 0 0; background: var(--surface);
+      border-top: 1px solid var(--border); border-radius: 16px 16px 0 0;
+      padding: 15px; z-index: 50; display: none; flex-direction: column;
+      gap: 10px; max-height: 78dvh; overflow-y: auto; box-shadow: 0 -10px 30px rgba(0,0,0,0.65);
+    }
+    .drawer.open { display: flex; }
+    .drawer-header { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px; }
+    .drawer input[type="text"], .drawer input[type="password"], .drawer textarea, .drawer select {
+      width: 100%; background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text); padding: 9px 10px; border-radius: 8px; font-size: 13px;
+    }
+    .drawer input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .color-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .color-row input[type="color"] { width: 52px; height: 34px; border: none; background: transparent; cursor: pointer; }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tag-chip {
+      background: var(--surface-2); border: 1px solid var(--border); color: #c4b5fd;
+      font-size: 11px; padding: 4px 8px; border-radius: 999px; cursor: pointer;
+    }
+    .status-note { font-size: 11px; color: var(--muted); line-height: 1.4; }
+    .btn-row { display: flex; gap: 8px; }
+    .btn-primary { flex: 1; background: var(--accent); color: #071310; border: none; padding: 10px; border-radius: 8px; font-weight: 700; cursor: pointer; }
+    .btn-secondary { flex: 1; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); padding: 10px; border-radius: 8px; cursor: pointer; }
+    input[type="file"] { display: none; }
+  </style>
+</head>
+<body>
+
+  <input type="file" id="refFileInput" accept="video/*" />
+  <input type="file" id="replaceMediaInput" accept="video/*,image/*" />
+  <input type="file" id="audioFileInput" accept="audio/*" />
+
+  <div class="topbar">
+    <div class="brand">Remix<span>Cut</span> <span class="save-dot" id="saveStatus">• Saved</span></div>
+    <div class="top-actions">
+      <a class="pill-btn" href="https://fish.audio" target="_blank" rel="noopener">Fish Audio</a>
+      <button class="pill-btn" id="ratioBtn" onclick="cycleRatio()">9:16</button>
+      <button class="pill-btn" onclick="undoAction()">Undo</button>
+      <button class="export-btn" onclick="openDrawer('exportDrawer')">Export</button>
+    </div>
+  </div>
+
+  <div class="preview-area">
+    <div class="canvas-frame" id="canvasFrame">
+      <div class="canvas-placeholder" id="placeholder">
+        Tap <strong>Import Ref</strong> to map a video's slots,<br/>or tap <strong>Replace</strong> to drop your own photo/clip.
+      </div>
+      <video id="previewVideo" class="media-layer" playsinline></video>
+      <img id="previewImage" class="media-layer" alt="preview" />
+      <div class="color-tint-layer" id="colorTintLayer"></div>
+      <div class="text-overlay" id="textOverlay" style="display:none;"></div>
+    </div>
+  </div>
+
+  <div class="playback-bar">
+    <span id="timeDisplay">0.0s / 8.5s</span>
+    <button class="play-btn" id="playBtn" onclick="togglePlay()">▶ Play</button>
+    <span id="slotInfo">VIDEO selected</span>
+  </div>
+
+  <div class="timeline-container">
+    <div class="timeline-inner">
+      <div class="track-row" id="videoTrack"></div>
+      <div class="track-row" id="textTrack"></div>
+      <div class="track-row" id="audioTrack"></div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button class="tool-btn highlight" onclick="document.getElementById('refFileInput').click()"><span class="tool-icon">🪄</span><span>Import Ref</span></button>
+    <button class="tool-btn" onclick="triggerReplace()"><span class="tool-icon">🔄</span><span>Replace</span></button>
+    <button class="tool-btn" onclick="openDrawer('gradeDrawer')"><span class="tool-icon">🎨</span><span>Color</span></button>
+    <button class="tool-btn" onclick="splitSelected()"><span class="tool-icon">✂️</span><span>Split</span></button>
+    <button class="tool-btn" onclick="openDrawer('textDrawer')"><span class="tool-icon">T</span><span>Text</span></button>
+    <button class="tool-btn voice" onclick="openDrawer('voiceDrawer')"><span class="tool-icon">🎙️</span><span>AI Voice</span></button>
+    <button class="tool-btn" onclick="openDrawer('adjustDrawer')"><span class="tool-icon">🎚️</span><span>Speed/Vol</span></button>
+    <button class="tool-btn" onclick="document.getElementById('audioFileInput').click()"><span class="tool-icon">🎵</span><span>Audio</span></button>
+    <button class="tool-btn" onclick="deleteSelected()"><span class="tool-icon">🗑️</span><span>Delete</span></button>
+  </div>
+
+  <!-- Color Grading Drawer -->
+  <div class="drawer" id="gradeDrawer">
+    <div class="drawer-header"><span>Color Grading & Tint</span><button class="pill-btn" onclick="closeDrawers()">Close</button></div>
+    <label class="status-note">Brightness: <span id="brightVal">100%</span></label>
+    <input type="range" id="brightRange" min="50" max="150" value="100" oninput="applyColorGrade()" />
+    <label class="status-note">Contrast: <span id="contrastVal">100%</span></label>
+    <input type="range" id="contrastRange" min="50" max="160" value="100" oninput="applyColorGrade()" />
+    <label class="status-note">Saturation: <span id="satVal">100%</span></label>
+    <input type="range" id="satRange" min="0" max="200" value="100" oninput="applyColorGrade()" />
+    <div class="color-row">
+      <div><div class="status-note">Color Tint / Wash</div><div class="status-note">Intensity: <span id="tintVal">0%</span></div></div>
+      <input type="color" id="tintColor" value="#00e5c3" oninput="applyColorGrade()" />
+    </div>
+    <input type="range" id="tintRange" min="0" max="80" value="0" oninput="applyColorGrade()" />
+    <div class="btn-row">
+      <button class="btn-secondary" onclick="resetColorGrade()">Reset Color</button>
+      <button class="btn-primary" onclick="closeDrawers()">Apply</button>
+    </div>
+  </div>
+
+  <!-- Text Drawer -->
+  <div class="drawer" id="textDrawer">
+    <div class="drawer-header"><span>Text Overlay</span><button class="pill-btn" onclick="closeDrawers()">Close</button></div>
+    <input type="text" id="textInput" placeholder="Write caption or hook text..." />
+    <div class="btn-row"><button class="btn-primary" onclick="saveTextOverlay()">Apply Text</button></div>
+  </div>
+
+  <!-- Speed / Volume Drawer -->
+  <div class="drawer" id="adjustDrawer">
+    <div class="drawer-header"><span>Speed & Volume</span><button class="pill-btn" onclick="closeDrawers()">Close</button></div>
+    <label class="status-note">Speed: <span id="speedVal">1.0x</span></label>
+    <input type="range" id="speedRange" min="0.5" max="2.0" step="0.1" value="1.0" oninput="updateAdjust()" />
+    <label class="status-note">Volume: <span id="volVal">100%</span></label>
+    <input type="range" id="volRange" min="0" max="1" step="0.05" value="1" oninput="updateAdjust()" />
+    <div class="btn-row"><button class="btn-primary" onclick="closeDrawers()">Done</button></div>
+  </div>
+
+  <!-- AI Voice Drawer -->
+  <div class="drawer" id="voiceDrawer">
+    <div class="drawer-header"><span>AI Voice Studio (Fish Audio)</span><button class="pill-btn" onclick="closeDrawers()">Close</button></div>
+    <input type="text" id="fishVoiceId" placeholder="Optional: Fish Audio Voice / Clone ID" />
+    <textarea id="voiceScript" rows="3" placeholder="Type script with tags like [whispering] or [excited]..."></textarea>
+    <div class="tag-row">
+      <span class="tag-chip" onclick="insertTag('[whispering] ')">+ [whispering]</span>
+      <span class="tag-chip" onclick="insertTag('[excited] ')">+ [excited]</span>
+      <span class="tag-chip" onclick="insertTag('[angry] ')">+ [angry]</span>
+      <span class="tag-chip" onclick="insertTag('[laughing] ')">+ [laughing]</span>
+      <span class="tag-chip" onclick="insertTag('[pause] ')">+ [pause]</span>
+    </div>
+    <input type="password" id="fishApiKey" placeholder="Optional: Fish Audio API Key (for live audio)" />
+    <p class="status-note">Without a key: adds a timed Voice Slot so you can plan your edit offline. With a key while online: generates live speech from Fish Audio.</p>
+    <div class="btn-row">
+      <button class="btn-secondary" onclick="addVoiceSlot(null)">Add Voice Slot</button>
+      <button class="btn-primary" onclick="generateFishVoice()">Generate Live Voice</button>
+    </div>
+  </div>
+
+  <!-- Export / Draft Drawer -->
+  <div class="drawer" id="exportDrawer">
+    <div class="drawer-header"><span>Export & Saved Draft</span><button class="pill-btn" onclick="closeDrawers()">Close</button></div>
+    <p class="status-note">Your draft auto-saves in this browser. If you ever want to start fresh, tap Reset Draft below.</p>
+    <div class="btn-row">
+      <button class="btn-secondary" onclick="resetDraft()">Reset Draft</button>
+      <button class="btn-primary" onclick="exportBlueprint()">Save Blueprint (.json)</button>
+    </div>
+  </div>
+
+  <script>
+    const DRAFT_KEY = 'remixcut_saved_draft_v1';
+    const ratios = ['9:16', '16:9', '1:1'];
+    let ratioIdx = 0;
+    let historyStack = [];
+    let voiceAudio = new Audio();
+
+    const defaultState = {
+      videoClips: [
+        { id: 'v1', label: 'Slot 1 (Ref Cut)', duration: 3.0, src: null, type: 'empty', speed: 1, volume: 1, grade: { bright: 100, contrast: 100, sat: 100, tintColor: '#00e5c3', tintAmt: 0 } },
+        { id: 'v2', label: 'Slot 2 (Drop)', duration: 2.5, src: null, type: 'empty', speed: 1, volume: 1, grade: { bright: 100, contrast: 100, sat: 100, tintColor: '#00e5c3', tintAmt: 0 } },
+        { id: 'v3', label: 'Slot 3 (Outro)', duration: 3.0, src: null, type: 'empty', speed: 1, volume: 1, grade: { bright: 100, contrast: 100, sat: 100, tintColor: '#00e5c3', tintAmt: 0 } }
+      ],
+      textClips: [{ id: 't1', label: 'Tap Text to Edit', text: '', duration: 3.0 }],
+      audioClips: [{ id: 'a1', label: 'Original Beat Track', duration: 8.5, src: null, volume: 1 }],
+      selected: { track: 'video', id: 'v1' },
+      ratioIdx: 0
+    };
+
+    let state = loadDraft();
+
+    function loadDraft() {
+      try {
+        const raw = localStorage.getItem(DRAFT_KEY);
+        if (!raw) return structuredClone(defaultState);
+        const parsed = JSON.parse(raw);
+        if (parsed.ratioIdx != null) ratioIdx = parsed.ratioIdx;
+        return parsed;
+      } catch (e) {
+        return structuredClone(defaultState);
+      }
+    }
+
+    function saveDraft() {
+      try {
+        const cleanCopy = JSON.parse(JSON.stringify(state));
+        cleanCopy.ratioIdx = ratioIdx;
+        // Strip temporary blob URLs since browsers expire them on refresh
+        cleanCopy.videoClips.forEach(c => { if (c.src && c.src.startsWith('blob:')) c.src = null; });
+        cleanCopy.audioClips.forEach(c => { if (c.src && c.src.startsWith('blob:')) c.src = null; });
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(cleanCopy));
+        const dot = document.getElementById('saveStatus');
+        dot.textContent = '• Saved';
+      } catch (e) {
+        document.getElementById('saveStatus').textContent = '• Full';
+      }
+    }
+
+    function resetDraft() {
+      if (!confirm('Clear your saved draft and reset the timeline?')) return;
+      localStorage.removeItem(DRAFT_KEY);
+      state = structuredClone(defaultState);
+      ratioIdx = 0;
+      applyRatioUI();
+      syncGradeControls();
+      renderTimeline();
+      updatePreview();
+      closeDrawers();
+    }
+
+    const pxPerSec = 38;
+    const previewVideo = document.getElementById('previewVideo');
+    const previewImage = document.getElementById('previewImage');
+    const placeholder = document.getElementById('placeholder');
+    const textOverlay = document.getElementById('textOverlay');
+    const tintLayer = document.getElementById('colorTintLayer');
+
+    function pushHistory() {
+      historyStack.push(JSON.stringify(state));
+      if (historyStack.length > 25) historyStack.shift();
+    }
+
+    function undoAction() {
+      if (!historyStack.length) return;
+      state = JSON.parse(historyStack.pop());
+      saveDraft();
+      renderTimeline();
+      updatePreview();
+    }
+
+    function getSelectedVideoClip() {
+      if (state.selected?.track === 'video') {
+        return state.videoClips.find(c => c.id === state.selected.id) || state.videoClips[0];
+      }
+      return state.videoClips[0];
+    }
+
+    function renderTimeline() {
+      const vt = document.getElementById('videoTrack');
+      const tt = document.getElementById('textTrack');
+      const at = document.getElementById('audioTrack');
+      vt.innerHTML = '<div class="track-label">Video</div>';
+      tt.innerHTML = '<div class="track-label">Text</div>';
+      at.innerHTML = '<div class="track-label">Audio</div>';
+
+      state.videoClips.forEach(c => vt.appendChild(createClipEl(c, 'video')));
+      state.textClips.forEach(c => tt.appendChild(createClipEl(c, 'text')));
+      state.audioClips.forEach(c => at.appendChild(createClipEl(c, 'audio')));
+
+      const total = state.videoClips.reduce((acc, c) => acc + c.duration, 0);
+      document.getElementById('timeDisplay').textContent = `0.0s / ${total.toFixed(1)}s`;
+      document.getElementById('slotInfo').textContent = state.selected ? `${state.selected.track.toUpperCase()} selected` : 'None';
+    }
+
+    function createClipEl(clip, track) {
+      const el = document.createElement('div');
+      el.className = `clip-block ${track}`;
+      if (state.selected && state.selected.track === track && state.selected.id === clip.id) el.classList.add('selected');
+      el.style.width = Math.max(72, clip.duration * pxPerSec) + 'px';
+      el.innerHTML = `<strong>${clip.label}</strong><span class="clip-meta">${clip.duration.toFixed(1)}s${clip.speed && clip.speed !== 1 ? ' • ' + clip.speed + 'x' : ''}</span>`;
+      el.onclick = () => {
+        state.selected = { track, id: clip.id };
+        if (track === 'audio' && clip.src) {
+          voiceAudio.src = clip.src;
+          voiceAudio.volume = clip.volume ?? 1;
+          voiceAudio.play().catch(() => {});
+        }
+        syncGradeControls();
+        saveDraft();
+        renderTimeline();
+        updatePreview();
+      };
+      return el;
+    }
+
+    function syncGradeControls() {
+      const clip = getSelectedVideoClip();
+      if (!clip || !clip.grade) return;
+      document.getElementById('brightRange').value = clip.grade.bright;
+      document.getElementById('contrastRange').value = clip.grade.contrast;
+      document.getElementById('satRange').value = clip.grade.sat;
+      document.getElementById('tintColor').value = clip.grade.tintColor;
+      document.getElementById('tintRange').value = clip.grade.tintAmt;
+      updateGradeLabels(clip.grade);
+    }
+
+    function updateGradeLabels(g) {
+      document.getElementById('brightVal').textContent = g.bright + '%';
+      document.getElementById('contrastVal').textContent = g.contrast + '%';
+      document.getElementById('satVal').textContent = g.sat + '%';
+      document.getElementById('tintVal').textContent = g.tintAmt + '%';
+    }
+
+    function applyColorGrade() {
+      const clip = getSelectedVideoClip();
+      if (!clip) return;
+      clip.grade = {
+        bright: Number(document.getElementById('brightRange').value),
+        contrast: Number(document.getElementById('contrastRange').value),
+        sat: Number(document.getElementById('satRange').value),
+        tintColor: document.getElementById('tintColor').value,
+        tintAmt: Number(document.getElementById('tintRange').value)
+      };
+      updateGradeLabels(clip.grade);
+      saveDraft();
+      updatePreview();
+    }
+
+    function resetColorGrade() {
+      pushHistory();
+      const clip = getSelectedVideoClip();
+      if (!clip) return;
+      clip.grade = { bright: 100, contrast: 100, sat: 100, tintColor: '#00e5c3', tintAmt: 0 };
+      syncGradeControls();
+      saveDraft();
+      updatePreview();
+    }
+
+    function updatePreview() {
+      const selVideo = getSelectedVideoClip();
+      if (selVideo && selVideo.src) {
+        placeholder.style.display = 'none';
+        const g = selVideo.grade || { bright: 100, contrast: 100, sat: 100, tintColor: '#00e5c3', tintAmt: 0 };
+        const filterStr = `brightness(${g.bright}%) contrast(${g.contrast}%) saturate(${g.sat}%)`;
+        tintLayer.style.backgroundColor = g.tintColor;
+        tintLayer.style.opacity = (g.tintAmt / 100).toFixed(2);
+        if (selVideo.type === 'image') {
+          previewVideo.style.display = 'none';
+          previewImage.style.display = 'block';
+          previewImage.src = selVideo.src;
+          previewImage.style.filter = filterStr;
+        } else {
+          previewImage.style.display = 'none';
+          previewVideo.style.display = 'block';
+          previewVideo.src = selVideo.src;
+          previewVideo.style.filter = filterStr;
+          previewVideo.playbackRate = selVideo.speed || 1;
+          previewVideo.volume = selVideo.volume ?? 1;
+        }
+      } else {
+        previewVideo.style.display = 'none';
+        previewImage.style.display = 'none';
+        tintLayer.style.opacity = '0';
+        placeholder.style.display = 'block';
+      }
+      const activeText = state.textClips[0]?.text;
+      textOverlay.style.display = activeText ? 'block' : 'none';
+      if (activeText) textOverlay.textContent = activeText;
+    }
+
+    function togglePlay() {
+      if (previewVideo.style.display === 'block') {
+        if (previewVideo.paused) {
+          previewVideo.play();
+          document.getElementById('playBtn').textContent = '⏸ Pause';
+        } else {
+          previewVideo.pause();
+          document.getElementById('playBtn').textContent = '▶ Play';
+        }
+      }
+    }
+
+    function applyRatioUI() {
+      const r = ratios[ratioIdx];
+      document.getElementById('ratioBtn').textContent = r;
+      const frame = document.getElementById('canvasFrame');
+      frame.classList.remove('ratio-16-9', 'ratio-1-1');
+      if (r === '16:9') frame.classList.add('ratio-16-9');
+      if (r === '1:1') frame.classList.add('ratio-1-1');
+    }
+
+    function cycleRatio() {
+      ratioIdx = (ratioIdx + 1) % ratios.length;
+      applyRatioUI();
+      saveDraft();
+    }
+
+    document.getElementById('refFileInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      pushHistory();
+      const url = URL.createObjectURL(file);
+      const tempVid = document.createElement('video');
+      tempVid.src = url;
+      tempVid.onloadedmetadata = () => {
+        const dur = Math.max(2, tempVid.duration || 6);
+        const slotCount = Math.min(6, Math.max(2, Math.round(dur / 2.2)));
+        const slotDur = dur / slotCount;
+        state.videoClips = Array.from({ length: slotCount }, (_, i) => ({
+          id: 'v' + Date.now() + i, label: `Ref Slot ${i + 1}`, duration: slotDur,
+          src: url, type: 'video', speed: 1, volume: 1,
+          grade: { bright: 100, contrast: 100, sat: 100, tintColor: '#00e5c3', tintAmt: 0 }
+        }));
+        state.audioClips = [{ id: 'a' + Date.now(), label: `Ref Audio (${file.name.slice(0, 10)})`, duration: dur, src: url, volume: 1 }];
+        state.selected = { track: 'video', id: state.videoClips[0].id };
+        saveDraft();
+        syncGradeControls();
+        renderTimeline();
+        updatePreview();
+      };
+    });
+
+    function triggerReplace() {
+      if (!state.selected || state.selected.track !== 'video') {
+        alert('Tap a Video slot first to replace it.');
+        return;
+      }
+      document.getElementById('replaceMediaInput').click();
+    }
+
+    document.getElementById('replaceMediaInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file || !state.selected) return;
+      pushHistory();
+      const clip = state.videoClips.find(c => c.id === state.selected.id);
+      if (!clip) return;
+      clip.src = URL.createObjectURL(file);
+      clip.type = file.type.startsWith('image/') ? 'image' : 'video';
+      clip.label = file.name.slice(0, 14);
+      saveDraft();
+      renderTimeline();
+      updatePreview();
+    });
+
+    document.getElementById('audioFileInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      pushHistory();
+      state.audioClips.push({ id: 'a' + Date.now(), label: file.name.slice(0, 16), duration: 5.0, src: URL.createObjectURL(file), volume: 1 });
+      saveDraft();
+      renderTimeline();
+    });
+
+    function splitSelected() {
+      if (!state.selected || state.selected.track !== 'video') return;
+      const idx = state.videoClips.findIndex(c => c.id === state.selected.id);
+      if (idx === -1) return;
+      const clip = state.videoClips[idx];
+      if (clip.duration < 0.8) return;
+      pushHistory();
+      const half = clip.duration / 2;
+      clip.duration = half;
+      state.videoClips.splice(idx + 1, 0, { ...clip, id: 'v' + Date.now(), label: clip.label + ' (B)', grade: { ...clip.grade } });
+      saveDraft();
+      renderTimeline();
+    }
+
+    function deleteSelected() {
+      if (!state.selected) return;
+      pushHistory();
+      const { track, id } = state.selected;
+      if (track === 'video') state.videoClips = state.videoClips.filter(c => c.id !== id);
+      if (track === 'text') state.textClips = state.textClips.filter(c => c.id !== id);
+      if (track === 'audio') state.audioClips = state.audioClips.filter(c => c.id !== id);
+      state.selected = state.videoClips[0] ? { track: 'video', id: state.videoClips[0].id } : null;
+      saveDraft();
+      renderTimeline();
+      updatePreview();
+    }
+
+    function saveTextOverlay() {
+      pushHistory();
+      const val = document.getElementById('textInput').value.trim();
+      if (!state.textClips.length) {
+        state.textClips.push({ id: 't' + Date.now(), label: val || 'Text', text: val, duration: 3.0 });
+      } else {
+        state.textClips[0].text = val;
+        state.textClips[0].label = val || 'Text';
+      }
+      saveDraft();
+      renderTimeline();
+      updatePreview();
+      closeDrawers();
+    }
+
+    function updateAdjust() {
+      const spd = parseFloat(document.getElementById('speedRange').value);
+      const vol = parseFloat(document.getElementById('volRange').value);
+      document.getElementById('speedVal').textContent = spd.toFixed(1) + 'x';
+      document.getElementById('volVal').textContent = Math.round(vol * 100) + '%';
+      const clip = getSelectedVideoClip();
+      if (clip) { clip.speed = spd; clip.volume = vol; }
+      saveDraft();
+      renderTimeline();
+      updatePreview();
+    }
+
+    function insertTag(tag) {
+      const ta = document.getElementById('voiceScript');
+      ta.value += tag;
+      ta.focus();
+    }
+
+    function addVoiceSlot(audioUrl) {
+      pushHistory();
+      const script = document.getElementById('voiceScript').value.trim() || 'Voiceover line';
+      const voiceId = document.getElementById('fishVoiceId').value.trim();
+      state.audioClips.push({
+        id: 'va' + Date.now(),
+        label: audioUrl ? `Fish AI: ${script.slice(0, 12)}` : `Voice: ${script.slice(0, 12)}`,
+        script, voiceId, src: audioUrl || null,
+        duration: Math.max(2, Math.min(10, script.length / 13)), volume: 1
+      });
+      saveDraft();
+      renderTimeline();
+      closeDrawers();
+    }
+
+    async function generateFishVoice() {
+      const apiKey = document.getElementById('fishApiKey').value.trim();
+      const text = document.getElementById('voiceScript').value.trim();
+      const voiceId = document.getElementById('fishVoiceId').value.trim();
+      if (!text) return alert('Type a script first.');
+      if (!apiKey) {
+        alert('No API key entered—adding a timed Voice Slot now.');
+        return addVoiceSlot(null);
+      }
+      try {
+        const body = { text, format: 'mp3' };
+        if (voiceId) body.reference_id = voiceId;
+        const res = await fetch('https://api.fish.audio/v1/tts', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        if (!res.ok) throw new Error('Status ' + res.status);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        voiceAudio.src = url;
+        voiceAudio.play().catch(() => {});
+        addVoiceSlot(url);
+      } catch (err) {
+        alert('Could not fetch live audio (' + err.message + '). Adding a timed Voice Slot instead.');
+        addVoiceSlot(null);
+      }
+    }
+
+    function exportBlueprint() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'remixcut-project.json';
+      a.click();
+    }
+
+    function openDrawer(id) {
+      closeDrawers();
+      if (id === 'gradeDrawer') syncGradeControls();
+      document.getElementById(id).classList.add('open');
+    }
+    function closeDrawers() {
+      document.querySelectorAll('.drawer').forEach(d => d.classList.remove('open'));
+    }
+
+    applyRatioUI();
+    syncGradeControls();
+    renderTimeline();
+    updatePreview();
+  </script>
+</body>
+</html>
