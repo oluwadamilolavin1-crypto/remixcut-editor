@@ -1,1 +1,5 @@
 scenedetect[opencv]
+fastapi
+uvicorn
+python-multipart
+
